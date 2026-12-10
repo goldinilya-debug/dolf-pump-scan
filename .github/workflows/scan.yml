@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - name: Scan every 15 min for ~5.5 h
+      - name: Scan every 15 min for ~5.5 h (pumps + paper cascade tracker)
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
@@ -26,7 +26,10 @@ jobs:
           while [ $(date +%s) -lt $end ]; do
             git pull -q --rebase || true
             timeout 240 python scan.py || echo "scan failed rc=$?"
+            # Бумажный трекер «лонг после каскада вниз» — только статистика, свои файлы; сбой не влияет на пампы
+            timeout 200 python cascade.py || echo "cascade failed rc=$? (пампы не затронуты)"
             git add state.json; [ -f journal.csv ] && git add journal.csv || true
+            for f in cascade_state.json cascade_journal.csv; do [ -f $f ] && git add $f || true; done
             git diff --cached --quiet || (git commit -q -m "state $(date -u +%F_%H%M)" && (git push -q || (git pull -q --rebase && git push -q))) || true
             s=$(( 900 - $(date +%s) % 900 + 60 ))
             [ $(( $(date +%s) + s )) -ge $end ] && break
