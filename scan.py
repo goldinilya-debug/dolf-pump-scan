@@ -23,6 +23,7 @@ MAX_NEW_PER_DAY, DAY_LIMIT_R = 2, -2.0
 MAKER, TAKER = 0.0002, 0.0005
 START_BAL, RISK = 300.0, 0.01
 WATCH_PCT = 8.0          # копим свой OI BingX для монет с ростом ≥8%
+X8_MIN_VOL = 30_000_000  # метка X8 (Пампы v2, 10.12.2026): оборот ≥30M$ и фандинг ≥0 — только метка, на сделки не влияет
 EXCLUDE = ("NCSK", "NCFX", "NCCO", "NCSI")   # акции/форекс/сырьё BingX
 
 def get(url, params=None, headers=None, tries=3):
@@ -72,12 +73,16 @@ def load():
 
 def journal(t):
     new = not os.path.exists(JOURNAL)
+    if not new:
+        lines = open(JOURNAL).read().splitlines()
+        if lines and not lines[0].endswith(",x8"):
+            lines[0] += ",x8"; open(JOURNAL, "w").write("\n".join(lines) + "\n")
     with open(JOURNAL, "a", newline="") as f:
         w = csv.writer(f)
-        if new: w.writerow(["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src"])
+        if new: w.writerow(["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8"])
         w.writerow([t["id"], t["coin"], iso(t["t0"]), iso(t.get("tclose", now())), t.get("avg"), t["stop"], round(t.get("filled", 0), 2),
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
-                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else "")])
+                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", "")])
 
 # ---- ведение открытых сделок по 1m-свечам ----
 def manage(t, S):
@@ -202,16 +207,19 @@ def main():
         avg = sum(e["p"] * e["w"] for e in grid)
         if (stop / avg - 1) * 100 < MIN_STOP_PCT: continue
         risk_usd = S["bal"] * RISK
+        try: fr = float(get(BX + "/openApi/swap/v2/quote/premiumIndex", {"symbol": sym})["data"]["lastFundingRate"])
+        except Exception as e: fr = None; print("x8 funding", e)
+        x8 = "" if fr is None else ("1" if fr >= 0 and vol >= X8_MIN_VOL else "0")
         t = {"id": len(S["trades"]) + 1, "sym": sym, "coin": coin, "t0": t_now, "checked": t_now, "state": "pending",
              "grid": grid, "stop": stop, "plan_avg_dist": stop - avg, "filled": 0, "rem": 1.0, "hit": [], "exits": [],
              "R_paper": 0.0, "R_real": 0.0, "fee_R": 0.0, "fund_R": 0.0, "risk_usd": risk_usd, "oi_src": src,
-             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol}
+             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "x8": x8}
         S["trades"].append(t)
         if not ol: day_trades.append(t)
         tps = [avg - r * (stop - avg) for r, _ in TGT_R]
         msgs.append(f"🔴 БУМАГА шорт {coin}{' (вне лимита)' if ol else ''} (BingX): памп +{chg:.0f}%, OI −{drop*100:.1f}% от макс 12ч ({src}), BTC 4ч {btc4h:+.1f}%\n"
                     f"Сетка: {', '.join(f'{e['p']:.6g}' for e in grid)} (30/30/40)\nСтоп {stop:.6g} ({(stop/avg-1)*100:.1f}%)\n"
-                    f"Цели {', '.join(f'{p:.6g}' for p in tps)} (40/30/30), БУ после T1\nРиск 1R = {risk_usd:.2f}$. Это не сигнал на реал." + ("\n⚠️ Вне лимита дня: сделка ведётся для статистики, в баланс не идёт." if ol else ""))
+                    f"Цели {', '.join(f'{p:.6g}' for p in tps)} (40/30/30), БУ после T1\nРиск 1R = {risk_usd:.2f}$. Метка X8: {'да' if x8 == '1' else 'нет' if x8 == '0' else '?'} (фандинг {fr if fr is not None else '?'}, оборот {vol/1e6:.0f}M$). Это не сигнал на реал." + ("\n⚠️ Вне лимита дня: сделка ведётся для статистики, в баланс не идёт." if ol else ""))
     # 4) сводка раз в день (после 18:00 UTC)
     if dt.datetime.now(dt.timezone.utc).hour >= 18 and S["summary_day"] != today:
         S["summary_day"] = today
