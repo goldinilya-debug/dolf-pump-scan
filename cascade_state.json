@@ -1,7 +1,7 @@
 {
  "positions": [],
  "cool": {},
- "last_bar": 1796943300,
+ "last_bar": 1796944200,
  "summary_day": "",
  "missed": 0,
  "no_oi": {},
@@ -310,8 +310,12 @@
   "COMP-USDT": [
    0.008131290674336846,
    1796943661
+  ],
+  "PUMP-USDT": [
+   0.00497788636571585,
+   1796944564
   ]
  },
  "budget_skip": 1,
- "last_check": 1796943661
+ "last_check": 1796944564
 }
