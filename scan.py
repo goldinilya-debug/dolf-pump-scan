@@ -46,8 +46,15 @@ def tg(text):
 def now(): return int(time.time())
 def iso(t): return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
-def klines(sym, interval, limit):
-    d = get(BX + "/openApi/swap/v3/quote/klines", dict(symbol=sym, interval=interval, limit=limit))["data"]
+def klines(sym, interval, limit, tries=3):
+    # BingX иногда отвечает без поля data (KeyError 'data', 11.12.2026) — повтор запроса
+    for i in range(tries):
+        r = get(BX + "/openApi/swap/v3/quote/klines", dict(symbol=sym, interval=interval, limit=limit))
+        d = r.get("data") if isinstance(r, dict) else None
+        if d: break
+        print("klines без data", sym, interval, str(r)[:200])
+        if i == tries - 1: raise RuntimeError(f"klines {sym} {interval}: нет data после {tries} попыток")
+        time.sleep(3)
     return sorted([(int(k["time"]) // 1000, float(k["open"]), float(k["high"]), float(k["low"]), float(k["close"])) for k in d])
 
 def om_oi(coin):
@@ -157,7 +164,11 @@ def main():
     # 1) ведение
     for t in S["trades"]:
         if t["state"] in ("pending", "open"):
-            was = t["state"]; ev = manage(t, S); tag = " (вне лимита)" if t.get("ol") else ""
+            was = t["state"]
+            try: ev = manage(t, S)
+            except Exception as e:   # сбой данных по одной сделке не валит весь цикл; сделка доведётся в следующем
+                print("manage", t.get("coin"), repr(e)); continue
+            tag = " (вне лимита)" if t.get("ol") else ""
             if t["state"] == "open" and was == "pending":
                 msgs.append(f"🟡 {t['coin']}{tag} шорт: исполнена лимитка, средняя {t['avg']:.6g}, стоп {t['stop']:.6g}")
             if ev == "closed":
@@ -181,7 +192,10 @@ def main():
         S["oi"][sym] = [p for p in S["oi"][sym] if p[0] > t_now - 13 * 3600]
         if not S["oi"][sym]: del S["oi"][sym]
     # 3) скан
-    btc = klines("BTC-USDT", "4h", 2); btc4h = (btc[-1][4] / btc[-1][1] - 1) * 100
+    try:
+        btc = klines("BTC-USDT", "4h", 2); btc4h = (btc[-1][4] / btc[-1][1] - 1) * 100
+    except Exception as e:   # нет BTC — новых входов в этом цикле не открываем (консервативно)
+        print("btc4h", repr(e)); btc4h = float("inf")
     day_trades = [t for t in S["trades"] if iso(t["t0"])[:10] == today and t["state"] != "rejected" and not t.get("ol")]
     day_R = sum(t["R_real"] - t["fee_R"] for t in S["trades"] if t["state"] == "closed" and not t.get("ol") and iso(t.get("tclose", 0))[:10] == today)
     active = {t["sym"] for t in S["trades"] if t["state"] in ("pending", "open")}
