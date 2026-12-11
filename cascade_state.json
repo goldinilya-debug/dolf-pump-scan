@@ -1,7 +1,7 @@
 {
  "positions": [],
  "cool": {},
- "last_bar": 1796946000,
+ "last_bar": 1796946900,
  "summary_day": "",
  "missed": 0,
  "no_oi": {},
@@ -314,8 +314,12 @@
   "PUMP-USDT": [
    0.00497788636571585,
    1796944564
+  ],
+  "ATOM-USDT": [
+   0.004055622061214682,
+   1796947264
   ]
  },
  "budget_skip": 1,
- "last_check": 1796946365
+ "last_check": 1796947264
 }
