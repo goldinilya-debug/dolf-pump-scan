@@ -1,0 +1,2 @@
+id,coin,bt18,signal_bar_utc,opened_utc,closed_utc,delay_min,z,oi_drop_pct,vol_x,entry,stop,sd_pct,exit,how,R_gross,cost_R,fund_R,R_net,entry_bt,stop_bt,R_net_bt,oi_src
+1,SHELL,0,2026-12-11 05:40,2026-12-11 05:46,2026-12-11 05:58,1.1,-4.52,-5.81,12.23,0.0353,0.03425571,2.958,0.03425571,sl,-1.0,0.068,-0.0,-1.068,0.0353,0.03425571,-1.068,OpenMarket/SHELLUSDT
