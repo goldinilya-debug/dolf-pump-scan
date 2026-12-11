@@ -1,7 +1,7 @@
 {
  "positions": [],
  "cool": {},
- "last_bar": 1796948700,
+ "last_bar": 1796949600,
  "summary_day": "",
  "missed": 0,
  "no_oi": {},
@@ -318,8 +318,12 @@
   "ATOM-USDT": [
    0.004055622061214682,
    1796947264
+  ],
+  "SHELL-USDT": [
+   0.006769512439053769,
+   1796949965
   ]
  },
  "budget_skip": 1,
- "last_check": 1796949064
+ "last_check": 1796949965
 }
