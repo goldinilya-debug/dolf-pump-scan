@@ -91,6 +91,71 @@ def journal(t):
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
                     round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", "")])
 
+
+# ---- ТЕНЕВЫЕ ВАРИАНТЫ ВЫХОДА (11.12.2026, «да» Ильи): только журнал shadow_journal.csv, на сделки/баланс/TG не влияют ----
+# Те же сигналы, та же сетка и стоп. Предрегистрация: сравнить с основными правилами в R после 30 закрытых сделок.
+#  tp2    — закрыть всё лимиткой на +2R
+#  trail1 — после +1R стоп идёт за ценой на расстоянии 1R (сначала встаёт в БУ)
+#  trail0 — стоп идёт за ценой на расстоянии 1R сразу после первого исполнения
+SHADOW_JOURNAL = "shadow_journal.csv"
+SHADOWS = ("tp2", "trail1", "trail0")
+
+def shadow_step(t, ts, o, h, l, c):
+    for name in SHADOWS:
+        v = t.setdefault("sh", {}).setdefault(name, {"g": [False] * len(t["grid"]), "st": "pending", "R": 0.0, "fee": 0.0, "best": None, "ex": ""})
+        if v["st"] == "closed": continue
+        if ts > t["t0"] + ORDER_TTL_H * 3600 and not any(v["g"]): v["st"] = "closed"; v["ex"] = "expired"; v["noentry"] = True; continue
+        ru = t["plan_avg_dist"]
+        for i, e in enumerate(t["grid"]):
+            if not v["g"][i] and h >= e["p"]:
+                v["g"][i] = True; v["st"] = "open"; v["fee"] += e["w"] * MAKER * e["p"] / ru
+                v.setdefault("t_fill", ts)
+        fl = [e for i, e in enumerate(t["grid"]) if v["g"][i]]
+        if not fl: continue
+        w = sum(e["w"] for e in fl); avg = sum(e["p"] * e["w"] for e in fl) / w
+        stop = t["stop"]
+        if name != "tp2" and v["best"] is not None:
+            stop = min(stop, v["best"] + ru)
+        if h >= stop:
+            px = o if o > stop else stop
+            v["R"] += w * (avg - px) / ru; v["fee"] += w * TAKER * px / ru
+            v["st"] = "closed"; v["ex"] = f"{iso(ts)}|{px:.6g}|стоп"; v["tc"] = ts; continue
+        if name == "tp2":
+            tp = avg - 2.0 * (t["stop"] - avg)
+            if l <= tp:
+                v["R"] += w * (avg - tp) / ru; v["fee"] += w * MAKER * tp / ru
+                v["st"] = "closed"; v["ex"] = f"{iso(ts)}|{tp:.6g}|2R"; v["tc"] = ts; continue
+        else:
+            if name == "trail0" or v["best"] is not None or l <= avg - ru:  # trail1 включается на +1R
+                v["best"] = l if v["best"] is None else min(v["best"], l)
+                if name == "trail1": v["best"] = min(v["best"], avg - ru)
+        if ts > v["t_fill"] + HOLD_MAX_H * 3600:
+            v["R"] += w * (avg - c) / ru; v["fee"] += w * TAKER * c / ru
+            v["st"] = "closed"; v["ex"] = f"{iso(ts)}|{c:.6g}|48ч"; v["tc"] = ts
+
+SHADOW_START = 1796977800  # 2026-12-11 08:30 UTC: только новые сигналы
+
+def shadow_manage(t):
+    if t["t0"] < SHADOW_START or t["state"] in ("rejected",): return
+    sh = t.get("sh", {})
+    if sh and all(sh.get(n, {}).get("st") == "closed" for n in SHADOWS): return
+    since = t.get("sh_checked", t["t0"])
+    for ts, o, h, l, c in [k for k in klines(t["sym"], "1m", 1000) if k[0] >= since]:
+        t["sh_checked"] = ts + 60
+        shadow_step(t, ts, o, h, l, c)
+    shadow_journal(t)
+
+def shadow_journal(t):
+    new = not os.path.exists(SHADOW_JOURNAL)
+    with open(SHADOW_JOURNAL, "a", newline="") as f:
+        w = csv.writer(f)
+        if new: w.writerow(["id","coin","variant","closed","R_net","exit","main_R_net"])
+        for name in SHADOWS:
+            v = t.get("sh", {}).get(name)
+            if not v or v.get("logged") or v.get("noentry") or v["st"] != "closed": continue
+            main = round(t["R_real"] - t["fee_R"], 3) if t["state"] == "closed" else "открыта"
+            w.writerow([t["id"], t["coin"], name, iso(v.get("tc", now())), round(v["R"] - v["fee"], 3), v["ex"], main]); v["logged"] = True
+
 # ---- ведение открытых сделок по 1m-свечам ----
 def manage(t, S):
     sym = t["sym"]; since = t["checked"]
@@ -181,6 +246,9 @@ def main():
                     msgs.append(f"⚪ {t['coin']} закрыт: бумага {t['R_paper']:+.2f}R, реально {net:+.2f}R (комиссии {t['fee_R']:.2f}R). Баланс {S['bal']:.2f}$")
             elif ev == "expired":
                 msgs.append(f"⏳ {t['coin']}{tag}: лимитки не исполнились за 24ч, снято")
+    for t in S["trades"]:
+        try: shadow_manage(t)
+        except Exception as e: print("shadow", t.get("coin"), repr(e))
     # 2) свой OI BingX для растущих монет
     for x in tick:
         sym = x["symbol"]

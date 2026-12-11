@@ -29,7 +29,7 @@ jobs:
             # Бумажный трекер «лонг после каскада вниз» — только статистика, свои файлы; сбой не влияет на пампы
             timeout 200 python cascade.py || echo "cascade failed rc=$? (пампы не затронуты)"
             git add state.json; [ -f journal.csv ] && git add journal.csv || true
-            for f in cascade_state.json cascade_journal.csv; do [ -f $f ] && git add $f || true; done
+            for f in cascade_state.json cascade_journal.csv shadow_journal.csv; do [ -f $f ] && git add $f || true; done
             git diff --cached --quiet || (git commit -q -m "state $(date -u +%F_%H%M)" && (git push -q || (git pull -q --rebase && git push -q))) || true
             s=$(( 900 - $(date +%s) % 900 + 60 ))
             [ $(( $(date +%s) + s )) -ge $end ] && break
