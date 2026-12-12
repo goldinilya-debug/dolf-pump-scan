@@ -24,6 +24,7 @@ MAKER, TAKER = 0.0002, 0.0005
 START_BAL, RISK = 300.0, 0.01
 WATCH_PCT = 8.0          # копим свой OI BingX для монет с ростом ≥8%
 X8_MIN_VOL = 30_000_000  # метка X8 (Пампы v2, 10.12.2026): оборот ≥30M$ и фандинг ≥0 — только метка, на сделки не влияет
+EMPTY_K, EMPTY_N = 0.5, 20   # метка «пустая свеча» (orderflow F4, 12.12.2026): объём последнего закрытого 15m бара < 0.5× среднего 20 предыдущих — только метка
 EXCLUDE = ("NCSK", "NCFX", "NCCO", "NCSI")   # акции/форекс/сырьё BingX
 
 def get(url, params=None, headers=None, tries=3):
@@ -57,6 +58,18 @@ def klines(sym, interval, limit, tries=3):
         time.sleep(3)
     return sorted([(int(k["time"]) // 1000, float(k["open"]), float(k["high"]), float(k["low"]), float(k["close"])) for k in d])
 
+def empty_candle(sym):
+    """'1'/'0' — последний ЗАКРЫТЫЙ 15m бар перед сигналом пустой/нет; '' если данных нет. Только метка, на сделки не влияет."""
+    try:
+        r = get(BX + "/openApi/swap/v3/quote/klines", dict(symbol=sym, interval="15m", limit=EMPTY_N + 2))
+        ks = sorted((int(k["time"]) // 1000, float(k["volume"])) for k in (r.get("data") or []))
+        ks = [k for k in ks if k[0] + 900 <= now()][-(EMPTY_N + 1):]   # текущий незакрытый бар отбрасываем
+        if len(ks) < EMPTY_N + 1: return ""
+        avg = sum(v for _, v in ks[:-1]) / EMPTY_N
+        return "1" if ks[-1][1] < EMPTY_K * avg else "0"
+    except Exception as e:
+        print("empty_candle", sym, repr(e)); return ""
+
 def om_oi(coin):
     key = os.getenv("OPENMARKET_KEY")
     if not key: return None
@@ -82,14 +95,15 @@ def journal(t):
     new = not os.path.exists(JOURNAL)
     if not new:
         lines = open(JOURNAL).read().splitlines()
-        if lines and not lines[0].endswith(",x8"):
-            lines[0] += ",x8"; open(JOURNAL, "w").write("\n".join(lines) + "\n")
+        if lines and not lines[0].endswith(",empty_candle"):
+            if not lines[0].endswith(",x8"): lines[0] += ",x8"
+            lines[0] += ",empty_candle"; open(JOURNAL, "w").write("\n".join(lines) + "\n")
     with open(JOURNAL, "a", newline="") as f:
         w = csv.writer(f)
-        if new: w.writerow(["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8"])
+        if new: w.writerow(["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle"])
         w.writerow([t["id"], t["coin"], iso(t["t0"]), iso(t.get("tclose", now())), t.get("avg"), t["stop"], round(t.get("filled", 0), 2),
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
-                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", "")])
+                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", "")])
 
 
 # ---- ТЕНЕВЫЕ ВАРИАНТЫ ВЫХОДА (11.12.2026, «да» Ильи): только журнал shadow_journal.csv, на сделки/баланс/TG не влияют ----
@@ -292,10 +306,11 @@ def main():
         try: fr = float(get(BX + "/openApi/swap/v2/quote/premiumIndex", {"symbol": sym})["data"]["lastFundingRate"])
         except Exception as e: fr = None; print("x8 funding", e)
         x8 = "" if fr is None else ("1" if fr >= 0 and vol >= X8_MIN_VOL else "0")
+        empty = empty_candle(sym)
         t = {"id": len(S["trades"]) + 1, "sym": sym, "coin": coin, "t0": t_now, "checked": t_now, "state": "pending",
              "grid": grid, "stop": stop, "plan_avg_dist": stop - avg, "filled": 0, "rem": 1.0, "hit": [], "exits": [],
              "R_paper": 0.0, "R_real": 0.0, "fee_R": 0.0, "fund_R": 0.0, "risk_usd": risk_usd, "oi_src": src,
-             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "x8": x8}
+             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "x8": x8, "empty": empty}
         S["trades"].append(t)
         if not ol: day_trades.append(t)
         tps = [avg - r * (stop - avg) for r, _ in TGT_R]
