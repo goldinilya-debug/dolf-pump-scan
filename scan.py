@@ -91,16 +91,21 @@ def load():
     if os.path.exists(STATE): return json.load(open(STATE))
     return {"bal": START_BAL, "trades": [], "oi": {}, "last_check": now() - 900, "summary_day": ""}
 
+JCOLS = ["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle"]
+
 def journal(t):
-    new = not os.path.exists(JOURNAL)
-    if not new:
-        lines = open(JOURNAL).read().splitlines()
-        if lines and not lines[0].endswith(",empty_candle"):
-            if not lines[0].endswith(",x8"): lines[0] += ",x8"
-            lines[0] += ",empty_candle"; open(JOURNAL, "w").write("\n".join(lines) + "\n")
+    """Идемпотентно по id (12.12.2026): если scan.py убит таймаутом после записи журнала, но до сохранения state.json,
+    следующий цикл закрывает сделку повторно — строка с тем же id второй раз не пишется."""
+    rows = list(csv.reader(open(JOURNAL, newline=""))) if os.path.exists(JOURNAL) else []
+    if rows and rows[0] != JCOLS:   # миграция заголовка (новые метки добавляются справа)
+        rows[0] = JCOLS
+        with open(JOURNAL + ".tmp", "w", newline="") as f: csv.writer(f, lineterminator="\n").writerows(rows)
+        os.replace(JOURNAL + ".tmp", JOURNAL)
+    if any(r and r[0] == str(t["id"]) for r in rows[1:]):
+        print("journal: id", t["id"], "уже есть, пропуск"); return
     with open(JOURNAL, "a", newline="") as f:
-        w = csv.writer(f)
-        if new: w.writerow(["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle"])
+        w = csv.writer(f, lineterminator="\n")
+        if not rows: w.writerow(JCOLS)
         w.writerow([t["id"], t["coin"], iso(t["t0"]), iso(t.get("tclose", now())), t.get("avg"), t["stop"], round(t.get("filled", 0), 2),
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
                     round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", "")])
@@ -161,12 +166,14 @@ def shadow_manage(t):
 
 def shadow_journal(t):
     new = not os.path.exists(SHADOW_JOURNAL)
+    done = set() if new else {(r[0], r[2]) for r in csv.reader(open(SHADOW_JOURNAL, newline="")) if len(r) > 2}
     with open(SHADOW_JOURNAL, "a", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         if new: w.writerow(["id","coin","variant","closed","R_net","exit","main_R_net"])
         for name in SHADOWS:
             v = t.get("sh", {}).get(name)
             if not v or v.get("logged") or v.get("noentry") or v["st"] != "closed": continue
+            if (str(t["id"]), name) in done: v["logged"] = True; continue   # идемпотентно по (id, вариант)
             main = round(t["R_real"] - t["fee_R"], 3) if t["state"] == "closed" else "открыта"
             w.writerow([t["id"], t["coin"], name, iso(v.get("tc", now())), round(v["R"] - v["fee"], 3), v["ex"], main]); v["logged"] = True
 
@@ -325,7 +332,8 @@ def main():
         net = sum(t["R_real"] - t["fee_R"] + t["fund_R"] for t in closed)
         msgs.append(f"📊 Серия 2: закрыто {len(closed)}, реально {net:+.2f}R, бумага {sum(t['R_paper'] for t in closed):+.2f}R, баланс {S['bal']:.2f}$. Открыто/ждут: {len(active)}" + (f". Вне лимита: закрыто {n_ol}, {S.get('ol_R', 0.0):+.2f}R" if n_ol else ""))
     S["last_check"] = t_now
-    json.dump(S, open(STATE, "w"), indent=1)
+    with open(STATE + ".tmp", "w") as f: json.dump(S, f, indent=1)
+    os.replace(STATE + ".tmp", STATE)   # атомарно: убийство таймаутом не оставит обрезанный state.json
     for m in msgs: tg(m)
     print(f"ok {iso(t_now)} msgs={len(msgs)} btc4h={btc4h:.2f}")
 
