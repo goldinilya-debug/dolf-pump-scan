@@ -91,7 +91,7 @@ def load():
     if os.path.exists(STATE): return json.load(open(STATE))
     return {"bal": START_BAL, "trades": [], "oi": {}, "last_check": now() - 900, "summary_day": ""}
 
-JCOLS = ["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle"]
+JCOLS = ["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle","night_utc"]
 
 def journal(t):
     """Идемпотентно по id (12.12.2026): если scan.py убит таймаутом после записи журнала, но до сохранения state.json,
@@ -108,7 +108,7 @@ def journal(t):
         if not rows: w.writerow(JCOLS)
         w.writerow([t["id"], t["coin"], iso(t["t0"]), iso(t.get("tclose", now())), t.get("avg"), t["stop"], round(t.get("filled", 0), 2),
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
-                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", "")])
+                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", ""), night_utc(t["t0"])])
 
 
 # ---- ТЕНЕВЫЕ ВАРИАНТЫ ВЫХОДА (11.12.2026, «да» Ильи): только журнал shadow_journal.csv, на сделки/баланс/TG не влияют ----
@@ -176,6 +176,23 @@ def shadow_journal(t):
             if (str(t["id"]), name) in done: v["logged"] = True; continue   # идемпотентно по (id, вариант)
             main = round(t["R_real"] - t["fee_R"], 3) if t["state"] == "closed" else "открыта"
             w.writerow([t["id"], t["coin"], name, iso(v.get("tc", now())), round(v["R"] - v["fee"], 3), v["ex"], main]); v["logged"] = True
+
+# ---- ТЕНЬ «НОЧНОЙ ФИЛЬТР» night_skip (12.12.2026, «да» Ильи; предрег pump_bot/leak/PREREG_shadow_night.md) ----
+# Только метка и учёт «что было бы»: v1 без сигналов 00:00–07:59 UTC, свой лимит 2 сделки/сутки и −2R/день.
+# На сделки, лимиты, баланс и TG сканера не влияет. Исход = R_net той же сделки v1.
+SHADOW_NIGHT_START = 1797111900  # 2026-12-12 21:45 UTC: только новые сигналы
+
+def night_utc(ts): return 1 if dt.datetime.fromtimestamp(ts, dt.timezone.utc).hour < 8 else 0
+
+def shadow_night_log(t):
+    if not t.get("ns_in") or t["state"] != "closed": return
+    new = not os.path.exists(SHADOW_JOURNAL)
+    if not new and any(len(r) > 2 and r[0] == str(t["id"]) and r[2] == "night_skip" for r in csv.reader(open(SHADOW_JOURNAL, newline=""))): return
+    net = round(t["R_real"] - t["fee_R"] + t["fund_R"], 3)
+    with open(SHADOW_JOURNAL, "a", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        if new: w.writerow(["id","coin","variant","closed","R_net","exit","main_R_net"])
+        w.writerow([t["id"], t["coin"], "night_skip", iso(t.get("tclose", now())), net, (t["exits"] or [""])[-1], "вне лимита v1" if t.get("ol") else net])
 
 # ---- ведение открытых сделок по 1m-свечам ----
 def manage(t, S):
@@ -265,6 +282,9 @@ def main():
                 else:
                     S["bal"] += net * t["risk_usd"]; journal(t)
                     msgs.append(f"⚪ {t['coin']} закрыт: бумага {t['R_paper']:+.2f}R, реально {net:+.2f}R (комиссии {t['fee_R']:.2f}R). Баланс {S['bal']:.2f}$")
+            if ev == "closed":
+                try: shadow_night_log(t)
+                except Exception as e: print("shadow night", t.get("coin"), repr(e))
             elif ev == "expired":
                 msgs.append(f"⏳ {t['coin']}{tag}: лимитки не исполнились за 24ч, снято")
     for t in S["trades"]:
@@ -288,6 +308,8 @@ def main():
     day_trades = [t for t in S["trades"] if iso(t["t0"])[:10] == today and t["state"] != "rejected" and not t.get("ol")]
     day_R = sum(t["R_real"] - t["fee_R"] for t in S["trades"] if t["state"] == "closed" and not t.get("ol") and iso(t.get("tclose", 0))[:10] == today)
     active = {t["sym"] for t in S["trades"] if t["state"] in ("pending", "open")}
+    ns_day = [t for t in S["trades"] if t.get("ns_in") and iso(t["t0"])[:10] == today]   # тень night_skip
+    ns_R = sum(t["R_real"] - t["fee_R"] for t in S["trades"] if t.get("ns_in") and t["state"] == "closed" and iso(t.get("tclose", 0))[:10] == today)
     for x in tick:
         sym = x["symbol"]
         if not sym.endswith("-USDT") or sym.startswith(EXCLUDE) or sym in active: continue
@@ -318,8 +340,11 @@ def main():
              "grid": grid, "stop": stop, "plan_avg_dist": stop - avg, "filled": 0, "rem": 1.0, "hit": [], "exits": [],
              "R_paper": 0.0, "R_real": 0.0, "fee_R": 0.0, "fund_R": 0.0, "risk_usd": risk_usd, "oi_src": src,
              "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "x8": x8, "empty": empty}
+        t["night"] = night_utc(t_now)
+        t["ns_in"] = t_now >= SHADOW_NIGHT_START and not t["night"] and len(ns_day) < MAX_NEW_PER_DAY and ns_R > DAY_LIMIT_R
         S["trades"].append(t)
         if not ol: day_trades.append(t)
+        if t["ns_in"]: ns_day.append(t)
         tps = [avg - r * (stop - avg) for r, _ in TGT_R]
         msgs.append(f"🔴 БУМАГА шорт {coin}{' (вне лимита)' if ol else ''} (BingX): памп +{chg:.0f}%, OI −{drop*100:.1f}% от макс 12ч ({src}), BTC 4ч {btc4h:+.1f}%\n"
                     f"Сетка: {', '.join(f'{e['p']:.6g}' for e in grid)} (30/30/40)\nСтоп {stop:.6g} ({(stop/avg-1)*100:.1f}%)\n"
