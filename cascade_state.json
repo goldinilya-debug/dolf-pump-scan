@@ -120,7 +120,7 @@
   "WOO-USDT": 1796971200,
   "BLUR-USDT": 1796989200
  },
- "last_bar": 1797114300,
+ "last_bar": 1797115200,
  "summary_day": "2026-12-12",
  "missed": 0,
  "no_oi": {
@@ -483,5 +483,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797114673
+ "last_check": 1797115573
 }
