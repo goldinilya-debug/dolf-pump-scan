@@ -120,7 +120,7 @@
   "WOO-USDT": 1796971200,
   "BLUR-USDT": 1796989200
  },
- "last_bar": 1797092700,
+ "last_bar": 1797093600,
  "summary_day": "",
  "missed": 0,
  "no_oi": {
@@ -471,5 +471,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797093068
+ "last_check": 1797093972
 }
