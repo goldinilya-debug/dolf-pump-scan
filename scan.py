@@ -24,6 +24,22 @@ MAKER, TAKER = 0.0002, 0.0005
 START_BAL, RISK = 300.0, 0.01
 WATCH_PCT = 8.0          # копим свой OI BingX для монет с ростом ≥8%
 X8_MIN_VOL = 30_000_000  # метка X8 (Пампы v2, 10.12.2026): оборот ≥30M$ и фандинг ≥0 — только метка, на сделки не влияет
+# Правка X8 (13.12.2026): порог 30M$ и фандинг выведены в бэктесте v2 на данных Binance USDT-M (оборот 24ч Binance,
+# последняя НАЧИСЛЕННАЯ ставка Binance). Сканер сравнивал с оборотом BingX (в 10–50 раз меньше) и прогнозной ставкой
+# BingX → метка почти всегда 0. Теперь метка считается по Binance; нет данных/монеты на Binance → "" (неизвестно), не "0".
+BN_HOSTS = ("https://www.binance.com", "https://fapi.binance.com")
+
+def bn_x8_inputs(sym):
+    """(оборот 24ч Binance USDT, последняя начисленная ставка фандинга Binance) или (None, None)."""
+    b = sym.replace("-", "")
+    for h in BN_HOSTS:
+        try:
+            v = float(get(h + "/fapi/v1/ticker/24hr", {"symbol": b})["quoteVolume"])
+            f = get(h + "/fapi/v1/fundingRate", {"symbol": b, "limit": 1})
+            return v, (float(f[-1]["fundingRate"]) if f else None)
+        except Exception as e:
+            print("x8 binance", h, b, repr(e)[:80])
+    return None, None
 EMPTY_K, EMPTY_N = 0.5, 20   # метка «пустая свеча» (orderflow F4, 12.12.2026): объём последнего закрытого 15m бара < 0.5× среднего 20 предыдущих — только метка
 EXCLUDE = ("NCSK", "NCFX", "NCCO", "NCSI")   # акции/форекс/сырьё BingX
 
@@ -332,14 +348,15 @@ def main():
         avg = sum(e["p"] * e["w"] for e in grid)
         if (stop / avg - 1) * 100 < MIN_STOP_PCT: continue
         risk_usd = S["bal"] * RISK
-        try: fr = float(get(BX + "/openApi/swap/v2/quote/premiumIndex", {"symbol": sym})["data"]["lastFundingRate"])
+        try: fr = float(get(BX + "/openApi/swap/v2/quote/premiumIndex", {"symbol": sym})["data"]["lastFundingRate"])   # прогноз BingX, только для справки
         except Exception as e: fr = None; print("x8 funding", e)
-        x8 = "" if fr is None else ("1" if fr >= 0 and vol >= X8_MIN_VOL else "0")
+        bn_vol, bn_fr = bn_x8_inputs(sym)
+        x8 = "" if bn_vol is None or bn_fr is None else ("1" if bn_fr >= 0 and bn_vol >= X8_MIN_VOL else "0")
         empty = empty_candle(sym)
         t = {"id": len(S["trades"]) + 1, "sym": sym, "coin": coin, "t0": t_now, "checked": t_now, "state": "pending",
              "grid": grid, "stop": stop, "plan_avg_dist": stop - avg, "filled": 0, "rem": 1.0, "hit": [], "exits": [],
              "R_paper": 0.0, "R_real": 0.0, "fee_R": 0.0, "fund_R": 0.0, "risk_usd": risk_usd, "oi_src": src,
-             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "x8": x8, "empty": empty}
+             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "bn_vol0": bn_vol, "bn_fund0": bn_fr, "x8": x8, "empty": empty}
         t["night"] = night_utc(t_now)
         t["ns_in"] = t_now >= SHADOW_NIGHT_START and not t["night"] and len(ns_day) < MAX_NEW_PER_DAY and ns_R > DAY_LIMIT_R
         S["trades"].append(t)
@@ -348,7 +365,7 @@ def main():
         tps = [avg - r * (stop - avg) for r, _ in TGT_R]
         msgs.append(f"🔴 БУМАГА шорт {coin}{' (вне лимита)' if ol else ''} (BingX): памп +{chg:.0f}%, OI −{drop*100:.1f}% от макс 12ч ({src}), BTC 4ч {btc4h:+.1f}%\n"
                     f"Сетка: {', '.join(f'{e['p']:.6g}' for e in grid)} (30/30/40)\nСтоп {stop:.6g} ({(stop/avg-1)*100:.1f}%)\n"
-                    f"Цели {', '.join(f'{p:.6g}' for p in tps)} (40/30/30), БУ после T1\nРиск 1R = {risk_usd:.2f}$. Метка X8: {'да' if x8 == '1' else 'нет' if x8 == '0' else '?'} (фандинг {fr if fr is not None else '?'}, оборот {vol/1e6:.0f}M$). Это не сигнал на реал." + ("\n⚠️ Вне лимита дня: сделка ведётся для статистики, в баланс не идёт." if ol else ""))
+                    f"Цели {', '.join(f'{p:.6g}' for p in tps)} (40/30/30), БУ после T1\nРиск 1R = {risk_usd:.2f}$. Метка X8: {'да' if x8 == '1' else 'нет' if x8 == '0' else '?'} (Binance: фандинг {bn_fr if bn_fr is not None else '?'}, оборот {bn_vol/1e6 if bn_vol else 0:.0f}M$; BingX оборот {vol/1e6:.0f}M$). Это не сигнал на реал." + ("\n⚠️ Вне лимита дня: сделка ведётся для статистики, в баланс не идёт." if ol else ""))
     # 4) сводка раз в день (после 18:00 UTC)
     if dt.datetime.now(dt.timezone.utc).hour >= 18 and S["summary_day"] != today:
         S["summary_day"] = today
