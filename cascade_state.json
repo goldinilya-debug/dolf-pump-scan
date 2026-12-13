@@ -159,7 +159,7 @@
   "BLUR-USDT": 1796989200,
   "AT-USDT": 1797148500
  },
- "last_bar": 1797160200,
+ "last_bar": 1797161100,
  "summary_day": "2026-12-12",
  "missed": 0,
  "no_oi": {
@@ -530,5 +530,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797160567
+ "last_check": 1797161474
 }
