@@ -198,13 +198,13 @@
   "AT-USDT": 1797148500,
   "INIT-USDT": 1797183300
  },
- "last_bar": 1797263700,
+ "last_bar": 1797264600,
  "summary_day": "2026-12-13",
  "missed": 0,
  "no_oi": {
   "OPENEDEN": 1,
   "FIGHTID": 1,
-  "MIRANETWORK": 1
+  "MIRANETWORK": 2
  },
  "started": 1796942784,
  "sig": {
@@ -585,10 +585,10 @@
    1797256875
   ],
   "MIRANETWORK-USDT": [
-   0.008212978524602035,
-   1797264071
+   0.009479079231302083,
+   1797264972
   ]
  },
  "budget_skip": 1,
- "last_check": 1797264071
+ "last_check": 1797264972
 }
