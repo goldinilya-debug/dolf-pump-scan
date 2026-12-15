@@ -4023,7 +4023,7 @@
    "sym": "SAPIEN-USDT",
    "coin": "SAPIEN",
    "t0": 1797255060,
-   "checked": 1797374820,
+   "checked": 1797375660,
    "state": "open",
    "grid": [
     {
@@ -4070,7 +4070,7 @@
    "empty": "0",
    "night": 0,
    "ns_in": true,
-   "sh_checked": 1797374820,
+   "sh_checked": 1797375720,
    "sh": {
     "tp2": {
      "g": [
@@ -4236,7 +4236,7 @@
    "sym": "INIT-USDT",
    "coin": "INIT",
    "t0": 1797300961,
-   "checked": 1797374820,
+   "checked": 1797375720,
    "state": "pending",
    "grid": [
     {
@@ -4279,7 +4279,7 @@
    "empty": "1",
    "night": 1,
    "ns_in": false,
-   "sh_checked": 1797374820,
+   "sh_checked": 1797375720,
    "sh": {
     "tp2": {
      "g": [
@@ -4427,7 +4427,7 @@
    "sym": "BANK-USDT",
    "coin": "BANK",
    "t0": 1797366661,
-   "checked": 1797374820,
+   "checked": 1797375720,
    "state": "open",
    "grid": [
     {
@@ -4470,7 +4470,7 @@
    "empty": "",
    "night": 0,
    "ns_in": true,
-   "sh_checked": 1797374820,
+   "sh_checked": 1797375720,
    "sh": {
     "tp2": {
      "g": [
@@ -5475,6 +5475,10 @@
    [
     1797374799,
     87925.26
+   ],
+   [
+    1797375660,
+    93295.28622
    ]
   ],
   "FRAX-USDT": [
@@ -5509,10 +5513,14 @@
    [
     1797374799,
     132566.0928
+   ],
+   [
+    1797375660,
+    136543.0756
    ]
   ]
  },
- "last_check": 1797374799,
+ "last_check": 1797375660,
  "summary_day": "2026-12-15",
  "ol_R": 11.8973271983624
 }
