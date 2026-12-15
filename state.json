@@ -4023,7 +4023,7 @@
    "sym": "SAPIEN-USDT",
    "coin": "SAPIEN",
    "t0": 1797255060,
-   "checked": 1797369360,
+   "checked": 1797370260,
    "state": "open",
    "grid": [
     {
@@ -4070,7 +4070,7 @@
    "empty": "0",
    "night": 0,
    "ns_in": true,
-   "sh_checked": 1797369420,
+   "sh_checked": 1797370320,
    "sh": {
     "tp2": {
      "g": [
@@ -4236,7 +4236,7 @@
    "sym": "INIT-USDT",
    "coin": "INIT",
    "t0": 1797300961,
-   "checked": 1797369360,
+   "checked": 1797370260,
    "state": "pending",
    "grid": [
     {
@@ -4279,7 +4279,7 @@
    "empty": "1",
    "night": 1,
    "ns_in": false,
-   "sh_checked": 1797369420,
+   "sh_checked": 1797370320,
    "sh": {
     "tp2": {
      "g": [
@@ -4427,13 +4427,13 @@
    "sym": "BANK-USDT",
    "coin": "BANK",
    "t0": 1797366661,
-   "checked": 1797369420,
-   "state": "pending",
+   "checked": 1797370320,
+   "state": "open",
    "grid": [
     {
      "p": 0.0117362,
      "w": 0.3,
-     "f": false
+     "f": true
     },
     {
      "p": 0.011968600000000001,
@@ -4448,13 +4448,13 @@
    ],
    "stop": 0.01256703,
    "plan_avg_dist": 0.0005751899999999997,
-   "filled": 0,
+   "filled": 0.3,
    "rem": 1.0,
    "hit": [],
    "exits": [],
    "R_paper": 0.0,
    "R_real": 0.0,
-   "fee_R": 0.0,
+   "fee_R": 0.001224242424242425,
    "fund_R": 0.0,
    "risk_usd": 3.0502614534101826,
    "oi_src": "OpenMarket/Binance",
@@ -4470,45 +4470,50 @@
    "empty": "",
    "night": 0,
    "ns_in": true,
-   "sh_checked": 1797369420,
+   "sh_checked": 1797370320,
    "sh": {
     "tp2": {
      "g": [
-      false,
+      true,
       false,
       false
      ],
-     "st": "pending",
+     "st": "open",
      "R": 0.0,
-     "fee": 0.0,
+     "fee": 0.001224242424242425,
      "best": null,
-     "ex": ""
+     "ex": "",
+     "t_fill": 1797369780
     },
     "trail1": {
      "g": [
-      false,
+      true,
       false,
       false
      ],
-     "st": "pending",
+     "st": "open",
      "R": 0.0,
-     "fee": 0.0,
+     "fee": 0.001224242424242425,
      "best": null,
-     "ex": ""
+     "ex": "",
+     "t_fill": 1797369780
     },
     "trail0": {
      "g": [
-      false,
+      true,
       false,
       false
      ],
-     "st": "pending",
+     "st": "open",
      "R": 0.0,
-     "fee": 0.0,
-     "best": null,
-     "ex": ""
+     "fee": 0.001224242424242425,
+     "best": 0.0115,
+     "ex": "",
+     "t_fill": 1797369780
     }
-   }
+   },
+   "t_fill": 1797369780,
+   "avg": 0.0117362
   }
  ],
  "oi": {
@@ -5006,6 +5011,10 @@
    [
     1797369361,
     3069509.61105
+   ],
+   [
+    1797370260,
+    3249082.43241
    ]
   ],
   "INIT-USDT": [
@@ -5590,16 +5599,24 @@
    [
     1797369361,
     86307.78845
+   ],
+   [
+    1797370260,
+    88905.51974
    ]
   ],
   "FRAX-USDT": [
    [
     1797369361,
     109533.8744
+   ],
+   [
+    1797370260,
+    115274.8633
    ]
   ]
  },
- "last_check": 1797369361,
+ "last_check": 1797370260,
  "summary_day": "2026-12-15",
  "ol_R": 11.8973271983624
 }
