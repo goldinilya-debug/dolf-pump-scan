@@ -237,7 +237,7 @@
   "INIT-USDT": 1797183300,
   "FRAX-USDT": 1797427200
  },
- "last_bar": 1797437400,
+ "last_bar": 1797438300,
  "summary_day": "2026-12-15",
  "missed": 0,
  "no_oi": {
@@ -657,5 +657,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797437769
+ "last_check": 1797438669
 }
