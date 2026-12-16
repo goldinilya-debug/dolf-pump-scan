@@ -1,0 +1,40 @@
+name: frax-watch
+# FRAX-USDT: признаки разворота каждые 15 мин до 19.12.2026 12:45 IST; один сигнал в TG при >=3 из 5.
+on:
+  schedule: [{cron: "22 */6 * * *"}]
+  workflow_dispatch:
+permissions: {contents: write, actions: write}
+concurrency: {group: frax, cancel-in-progress: false}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Loop every 15 min for ~5.5 h
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: |
+          git config user.name fraxbot; git config user.email fraxbot@users.noreply.github.com
+          end=$(( $(date +%s) + 330*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            [ $(date +%s) -gt 1797669900 ] && exit 0
+            git pull -q --rebase || true
+            timeout 60 python frax_watch.py || echo "frax failed rc=$?"
+            git add frax_state.json
+            git diff --cached --quiet || (git commit -q -m "frax $(date -u +%F_%H%M)" && (git push -q || (git pull -q --rebase && git push -q))) || true
+            grep -q alerted frax_state.json && exit 0
+            s=$(( 900 - $(date +%s) % 900 + 90 ))
+            [ $(( $(date +%s) + s )) -ge $end ] && break
+            sleep $s
+          done
+      - name: Re-dispatch next loop
+        if: always()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          [ $(date +%s) -gt 1797669900 ] && exit 0
+          grep -q alerted frax_state.json && exit 0
+          gh workflow run frax.yml --ref main -R ${{ github.repository }}
