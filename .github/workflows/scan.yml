@@ -28,8 +28,10 @@ jobs:
             timeout 240 python scan.py || echo "scan failed rc=$?"
             # Бумажный трекер «лонг после каскада вниз» — только статистика, свои файлы; сбой не влияет на пампы
             timeout 200 python cascade.py || echo "cascade failed rc=$? (пампы не затронуты)"
+            # FRAX: признаки разворота до 19.12.2026 12:45 IST, один сигнал в TG при >=3 из 5
+            timeout 60 python frax_watch.py || echo "frax failed rc=$?"
             git add state.json; [ -f journal.csv ] && git add journal.csv || true
-            for f in cascade_state.json cascade_journal.csv shadow_journal.csv; do [ -f $f ] && git add $f || true; done
+            for f in cascade_state.json cascade_journal.csv shadow_journal.csv frax_state.json; do [ -f $f ] && git add $f || true; done
             git diff --cached --quiet || (git commit -q -m "state $(date -u +%F_%H%M)" && (git push -q || (git pull -q --rebase && git push -q))) || true
             s=$(( 900 - $(date +%s) % 900 + 60 ))
             [ $(( $(date +%s) + s )) -ge $end ] && break
