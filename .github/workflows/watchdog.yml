@@ -1,0 +1,33 @@
+name: watchdog
+# Каждые ~30 мин: 1) если цепочка scan.yml оборвалась — перезапустить; 2) BTC: сигнал смены тренда по закрытым 4h (раньше — задачи Hark e169bf10 и 6825e1c3).
+on:
+  schedule: [{cron: "11,41 * * * *"}]
+  workflow_dispatch:
+permissions: {contents: write, actions: write}
+concurrency: {group: watchdog, cancel-in-progress: false}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Restart pump scan chain if stopped
+        env: {GH_TOKEN: "${{ github.token }}", TG_TOKEN: "${{ secrets.TG_TOKEN }}", TG_CHAT: "${{ secrets.TG_CHAT }}"}
+        run: |
+          n=$(gh run list -R ${{ github.repository }} -w scan.yml -L 5 --json status -q '[.[]|select(.status=="in_progress" or .status=="queued" or .status=="waiting" or .status=="pending")]|length')
+          if [ "$n" = "0" ]; then
+            last=$(gh run list -R ${{ github.repository }} -w scan.yml -L 1 --json conclusion,updatedAt -q '.[0].conclusion+" "+.[0].updatedAt')
+            gh workflow run scan.yml --ref main -R ${{ github.repository }} && msg="Сканер пампов стоял (последний прогон: $last UTC), перезапустил." || msg="Сканер пампов стоит ($last UTC), перезапуск НЕ удался."
+            curl -s -o /dev/null "https://api.telegram.org/bot$TG_TOKEN/sendMessage" --data-urlencode "chat_id=$TG_CHAT" --data-urlencode "text=$msg" || true
+          fi
+      - name: BTC trend change (4h closes)
+        if: ${{ hashFiles('trend_done') == '' }}
+        env: {TG_TOKEN: "${{ secrets.TG_TOKEN }}", TG_CHAT: "${{ secrets.TG_CHAT }}"}
+        run: |
+          pip install -q requests pandas
+          git config user.name watchdog; git config user.email watchdog@users.noreply.github.com
+          python trend_notify.py || echo "trend failed rc=$?"
+          git add trend_watch_state.json; [ -f trend_done ] && git add trend_done || true
+          git diff --cached --quiet || (git commit -q -m "trend $(date -u +%F_%H%M)" && (git push -q || (git pull -q --rebase && git push -q))) || true
