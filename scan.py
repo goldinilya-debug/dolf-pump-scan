@@ -107,7 +107,7 @@ def load():
     if os.path.exists(STATE): return json.load(open(STATE))
     return {"bal": START_BAL, "trades": [], "oi": {}, "last_check": now() - 900, "summary_day": ""}
 
-JCOLS = ["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle","night_utc"]
+JCOLS = ["id","coin","opened","closed","avg","stop","filled_share","R_paper","R_real","fee_R","funding_R","R_net","exits","oi_src","x8","empty_candle","night_utc","btc_roll4h_pct"]
 
 def journal(t):
     """Идемпотентно по id (12.12.2026): если scan.py убит таймаутом после записи журнала, но до сохранения state.json,
@@ -124,7 +124,7 @@ def journal(t):
         if not rows: w.writerow(JCOLS)
         w.writerow([t["id"], t["coin"], iso(t["t0"]), iso(t.get("tclose", now())), t.get("avg"), t["stop"], round(t.get("filled", 0), 2),
                     round(t["R_paper"], 3), round(t["R_real"], 3), round(t["fee_R"], 3), round(t["fund_R"], 3),
-                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", ""), night_utc(t["t0"])])
+                    round(t["R_real"] - t["fee_R"] + t["fund_R"], 3), ";".join(t["exits"]), t["oi_src"] + (" | вне лимита" if t.get("ol") else ""), t.get("x8", ""), t.get("empty", ""), night_utc(t["t0"]), t.get("btc_r4", "")])
 
 
 # ---- ТЕНЕВЫЕ ВАРИАНТЫ ВЫХОДА (11.12.2026, «да» Ильи): только журнал shadow_journal.csv, на сделки/баланс/TG не влияют ----
@@ -321,6 +321,10 @@ def main():
         btc = klines("BTC-USDT", "4h", 2); btc4h = (btc[-1][4] / btc[-1][1] - 1) * 100
     except Exception as e:   # нет BTC — новых входов в этом цикле не открываем (консервативно)
         print("btc4h", repr(e)); btc4h = float("inf")
+    try:   # метка 17.12.2026 («да» Ильи): BTC за 4 часа скользящим окном (1h close к close 4 ч назад), %, только журнал
+        b1 = klines("BTC-USDT", "1h", 6); btc_r4 = round((b1[-1][4] / b1[-5][4] - 1) * 100, 2)
+    except Exception as e:
+        print("btc_r4", repr(e)); btc_r4 = ""
     day_trades = [t for t in S["trades"] if iso(t["t0"])[:10] == today and t["state"] != "rejected" and not t.get("ol")]
     day_R = sum(t["R_real"] - t["fee_R"] for t in S["trades"] if t["state"] == "closed" and not t.get("ol") and iso(t.get("tclose", 0))[:10] == today)
     active = {t["sym"] for t in S["trades"] if t["state"] in ("pending", "open")}
@@ -356,7 +360,7 @@ def main():
         t = {"id": len(S["trades"]) + 1, "sym": sym, "coin": coin, "t0": t_now, "checked": t_now, "state": "pending",
              "grid": grid, "stop": stop, "plan_avg_dist": stop - avg, "filled": 0, "rem": 1.0, "hit": [], "exits": [],
              "R_paper": 0.0, "R_real": 0.0, "fee_R": 0.0, "fund_R": 0.0, "risk_usd": risk_usd, "oi_src": src,
-             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "bn_vol0": bn_vol, "bn_fund0": bn_fr, "x8": x8, "empty": empty}
+             "pump": chg, "oi_drop": round(drop * 100, 1), "btc4h": round(btc4h, 2), "ol": ol, "fund0": fr, "vol0": vol, "bn_vol0": bn_vol, "bn_fund0": bn_fr, "x8": x8, "empty": empty, "btc_r4": btc_r4}
         t["night"] = night_utc(t_now)
         t["ns_in"] = t_now >= SHADOW_NIGHT_START and not t["night"] and len(ns_day) < MAX_NEW_PER_DAY and ns_R > DAY_LIMIT_R
         S["trades"].append(t)
