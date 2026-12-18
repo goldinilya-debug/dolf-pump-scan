@@ -315,7 +315,7 @@
   "CLO-USDT": 1797513300,
   "WLD-USDT": 1797526500
  },
- "last_bar": 1797589500,
+ "last_bar": 1797590400,
  "summary_day": "2026-12-17",
  "missed": 0,
  "no_oi": {
@@ -739,5 +739,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797589867
+ "last_check": 1797590766
 }
