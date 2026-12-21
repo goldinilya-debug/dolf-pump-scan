@@ -472,7 +472,7 @@
   "BTW-USDT": 1797858000,
   "SKYAI-USDT": 1797841500
  },
- "last_bar": 1797889200,
+ "last_bar": 1797890100,
  "summary_day": "2026-12-21",
  "missed": 0,
  "no_oi": {
@@ -924,5 +924,5 @@
   ]
  },
  "budget_skip": 1,
- "last_check": 1797889614
+ "last_check": 1797890464
 }
