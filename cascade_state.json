@@ -551,7 +551,7 @@
   "ZIL-USDT": 1798120800,
   "CATI-USDT": 1798210500
  },
- "last_bar": 1798309500,
+ "last_bar": 1798310400,
  "summary_day": "2026-12-26",
  "missed": 0,
  "no_oi": {
@@ -1040,5 +1040,5 @@
   ]
  },
  "budget_skip": 4,
- "last_check": 1798309867
+ "last_check": 1798310766
 }
