@@ -590,7 +590,7 @@
   "CATI-USDT": 1798210500,
   "MOVE-USDT": 1798331100
  },
- "last_bar": 1798368000,
+ "last_bar": 1798368900,
  "summary_day": "2026-12-26",
  "missed": 0,
  "no_oi": {
@@ -1099,5 +1099,5 @@
   ]
  },
  "budget_skip": 4,
- "last_check": 1798368368
+ "last_check": 1798369268
 }
