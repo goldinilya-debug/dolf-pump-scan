@@ -629,7 +629,7 @@
   "MOVE-USDT": 1798331100,
   "BLESS-USDT": 1798382400
  },
- "last_bar": 1798384200,
+ "last_bar": 1798385100,
  "summary_day": "2026-12-26",
  "missed": 0,
  "no_oi": {
@@ -1142,5 +1142,5 @@
   ]
  },
  "budget_skip": 4,
- "last_check": 1798384565
+ "last_check": 1798385468
 }
