@@ -746,7 +746,7 @@
   "MAGMA-USDT": 1798441200,
   "BANK-USDT": 1798495500
  },
- "last_bar": 1798517400,
+ "last_bar": 1798518300,
  "summary_day": "2026-12-28",
  "missed": 0,
  "no_oi": {
@@ -1263,5 +1263,5 @@
   ]
  },
  "budget_skip": 4,
- "last_check": 1798517764
+ "last_check": 1798518664
 }
