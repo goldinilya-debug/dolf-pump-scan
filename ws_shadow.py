@@ -6,6 +6,7 @@
 Книги (одна модель издержек, = prot.walk / wide.walk раунда Капиталиста 2026-12-28-pump-wide-stop, сверено 1e-9):
   WS : лимитки +1/+3/+5% от P (30/30/40), стоп P×1.25, одна цель avg−0.5R от факт. средней, без БУ, удержание 72ч.
   M3 : та же сетка, стоп E3×1.03 (=P×1.0815), цель avg−0.75R, удержание 168ч (контроль = живая M3).
+  M3W: как M3, веса сетки 45/35/20 вместо 30/30/40 (с 02.01.2027, идея Kimi; 1R = стоп − плановая средняя своей сетки).
   Сетка ждёт 24ч до первой заливки, после неё доливается до выхода. Касание уровня = high ≥ уровень×1.0005 (цель: low ≤ цель×0.9995).
   В 5m-баре: заливки → стоп (по max(стоп, open)) → цель → время. Разрыв 5m >15 мин после заливки → выход по close.
   Издержки: лимитка 0.02% на заливку, выход 0.10% (тейкер+проскальзывание), фандинг BingX после первой заливки (шорт получает при ставке>0).
@@ -17,9 +18,11 @@ BX = "https://open-api.bingx.com"
 STATE, JOURNAL = "ws_state.json", "ws_journal.csv"
 GRID = [(1.01, .3), (1.03, .3), (1.05, .4)]
 MAKER, TT, EXIT, TTL = 0.0002, 0.0005, 0.0010, 24 * 3600
-BOOKS = {"WS": dict(k=1.25, q=0.5, hold=72 * 3600), "M3": dict(k=1.05 * 1.03, q=0.75, hold=168 * 3600)}
+BOOKS = {"WS": dict(k=1.25, q=0.5, hold=72 * 3600), "M3": dict(k=1.05 * 1.03, q=0.75, hold=168 * 3600),
+         # M3W: как M3, но веса сетки 45/35/20 (предложение независимого специалиста Kimi, 02.01.2027; тень, не торговля)
+         "M3W": dict(k=1.05 * 1.03, q=0.75, hold=168 * 3600, grid=[(1.01, .45), (1.03, .35), (1.05, .20)])}
 SIG_START = 1794614400  # 2026-11-14 00:00 UTC
-MAX_PER_RUN = int(os.getenv("WS_MAX", "40"))
+MAX_PER_RUN = int(os.getenv("WS_MAX", "15"))
 
 def get(path, p, tries=5):
     url = BX + path + "?" + urllib.parse.urlencode(p)
@@ -46,7 +49,7 @@ def funding(sym, t_from, t_to):
     return sorted({int(x["fundingTime"]) // 1000: float(x["fundingRate"]) for x in d}.items())
 
 def walk(bars, P, cfg, fund, t_sig):
-    g = [[P * k, w, False] for k, w in GRID]
+    g = [[P * k, w, False] for k, w in cfg.get("grid", GRID)]
     avg_plan = sum(x[0] * x[1] for x in g); stop = P * cfg["k"]; dist = stop - avg_plan; q = cfg["q"]
     R = fee = fR = 0.0; t_fill = None; filled = 0.0; avg = None; fp = 0
     while fp < len(fund) and fund[fp][0] <= t_sig: fp += 1
@@ -93,7 +96,7 @@ def main():
     for t in S.get("trades", []):
         if t.get("state") == "rejected" or not t.get("grid") or int(t.get("t0", 0)) < SIG_START: continue
         k = str(t["id"]); rec = W.get(k)
-        if rec and all(rec["books"][b]["status"] in ("closed", "expired") for b in BOOKS): continue
+        if rec and all(rec["books"].get(b, {}).get("status") in ("closed", "expired") for b in BOOKS): continue
         if done >= MAX_PER_RUN: break
         t0 = int(t["t0"]); P = float(t["grid"][0]["p"]) / 1.01; first = (t0 + 299) // 300 * 300
         try:
@@ -110,13 +113,14 @@ def main():
         for k in sorted(W, key=lambda x: int(x)):
             r = W[k]
             for b in BOOKS:
-                x = r["books"][b]
+                x = r["books"].get(b)
+                if x is None: continue
                 w.writerow([r["id"], r["coin"], iso(r["t0"]), f"{r['P']:.8g}", b, x["status"], x["how"], f"{x['stop']:.8g}", f"{x.get('avg') or 0:.8g}",
                             x["filled"], iso(x.get("t_fill")), iso(x.get("t_close")), f"{x['R']:+.4f}", f"{10*x['R']:+.2f}"])
     line = []
     for b in BOOKS:
-        cl = [W[k]["books"][b]["R"] for k in W if W[k]["books"][b]["status"] == "closed"]
-        op = [W[k]["books"][b]["R"] for k in W if W[k]["books"][b]["status"] == "open"]
+        cl = [W[k]["books"][b]["R"] for k in W if W[k]["books"].get(b, {}).get("status") == "closed"]
+        op = [W[k]["books"][b]["R"] for k in W if W[k]["books"].get(b, {}).get("status") == "open"]
         line.append(f"{b}: закрыто {len(cl)}, сумма {sum(cl):+.2f}R ({10*sum(cl):+.0f} $ при 10 $), win {sum(r>0 for r in cl)/max(1,len(cl)):.2f}, открыто {len(op)} ({sum(op):+.2f}R)")
     print("WS-тень", iso(now), "обновлено", done, "|", " | ".join(line))
 
