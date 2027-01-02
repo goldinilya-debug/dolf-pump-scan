@@ -288,8 +288,7 @@ def main():
             except Exception as e:   # сбой данных по одной сделке не валит весь цикл; сделка доведётся в следующем
                 print("manage", t.get("coin"), repr(e)); continue
             tag = " (вне лимита)" if t.get("ol") else ""
-            if t["state"] == "open" and was == "pending":
-                msgs.append(f"🟡 {t['coin']}{tag} шорт: исполнена лимитка, средняя {t['avg']:.6g}, стоп {t['stop']:.6g}")
+            # 02.01.2027 («да» Ильи): сообщение о бумажной заливке лимитки («🟡 … исполнена лимитка») больше не шлём; логика не менялась
             if ev == "closed":
                 net = t["R_real"] - t["fee_R"] + t["fund_R"]
                 if t.get("ol"):
@@ -379,7 +378,8 @@ def main():
         closed = [t for t in S["trades"] if t["state"] == "closed" and not t.get("ol")]
         n_ol = sum(1 for t in S["trades"] if t["state"] == "closed" and t.get("ol"))
         net = sum(t["R_real"] - t["fee_R"] + t["fund_R"] for t in closed)
-        msgs.append(f"📊 Серия 2: закрыто {len(closed)}, реально {net:+.2f}R, бумага {sum(t['R_paper'] for t in closed):+.2f}R, баланс {S['bal']:.2f}$. Открыто/ждут: {len(active)}" + (f". Вне лимита: закрыто {n_ol}, {S.get('ol_R', 0.0):+.2f}R" if n_ol else ""))
+        # 02.01.2027: вечерняя сводка «📊 Серия 2» заменена утренним сообщением daily_report.py («итог и решение»); текст только в лог
+        print(f"📊 Серия 2: закрыто {len(closed)}, реально {net:+.2f}R, бумага {sum(t['R_paper'] for t in closed):+.2f}R, баланс {S['bal']:.2f}$. Открыто/ждут: {len(active)}" + (f". Вне лимита: закрыто {n_ol}, {S.get('ol_R', 0.0):+.2f}R" if n_ol else ""))
     S["last_check"] = t_now
     with open(STATE + ".tmp", "w") as f: json.dump(S, f, indent=1)
     os.replace(STATE + ".tmp", STATE)   # атомарно: убийство таймаутом не оставит обрезанный state.json
