@@ -864,7 +864,7 @@
   "ENJ-USDT": 1798700400,
   "TAO-USDT": 1798838100
  },
- "last_bar": 1798869300,
+ "last_bar": 1798870200,
  "summary_day": "2027-01-01",
  "missed": 0,
  "no_oi": {
@@ -1406,5 +1406,5 @@
   ]
  },
  "budget_skip": 10,
- "last_check": 1798869672
+ "last_check": 1798870573
 }
